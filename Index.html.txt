@@ -1,0 +1,1145 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thử thách Công thức Hóa học</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    * {
+      font-family: 'Quicksand', sans-serif;
+    }
+    
+    .drag-card {
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      transition: all 0.2s ease;
+    }
+    
+    .drag-card:active {
+      cursor: grabbing;
+    }
+    
+    .drag-card.dragging {
+      opacity: 0.5;
+      transform: scale(1.05);
+    }
+    
+    .drop-zone {
+      min-width: 60px;
+      min-height: 50px;
+      transition: all 0.2s ease;
+    }
+    
+    .drop-zone.drag-over {
+      transform: scale(1.05);
+      box-shadow: 0 0 20px rgba(99, 102, 241, 0.5);
+    }
+    
+    .drop-zone.filled {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    }
+    
+    @keyframes correctPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+    }
+    
+    @keyframes wrongShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px); }
+      75% { transform: translateX(10px); }
+    }
+    
+    .correct-animation {
+      animation: correctPulse 0.5s ease-in-out;
+    }
+    
+    .wrong-animation {
+      animation: wrongShake 0.3s ease-in-out;
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    .floating {
+      animation: float 3s ease-in-out infinite;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.5s ease-out forwards;
+    }
+    
+    .glass-card {
+      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.1);
+    }
+    
+    .progress-ring {
+      transform: rotate(-90deg);
+    }
+    
+    .timer-warning {
+      animation: pulse 1s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full overflow-auto">
+  <div id="app" class="min-h-full w-full"></div>
+  <script>
+    // Default configuration
+    const defaultConfig = {
+      game_title: 'Thử thách Công thức Hóa học',
+      start_button_text: 'Bắt đầu chơi',
+      background_color: '#0f172a',
+      surface_color: '#1e293b',
+      text_color: '#f8fafc',
+      primary_color: '#6366f1',
+      secondary_color: '#22d3ee',
+      font_family: 'Quicksand',
+      font_size: 16
+    };
+
+    let config = { ...defaultConfig };
+    let highScores = [];
+    let currentRecordCount = 0;
+
+    // Game state
+    let gameState = {
+      screen: 'home',
+      mode: 'practice',
+      category: null,
+      currentQuestion: 0,
+      score: 0,
+      correctAnswers: 0,
+      totalQuestions: 0,
+      timeLeft: 60,
+      timerInterval: null,
+      playerName: '',
+      droppedCards: [],
+      availableCards: [],
+      gameQuestions: [] // Store questions once at game start
+    };
+
+    // Question database
+    const questions = {
+      percent: [
+        {
+          question: 'Ghép công thức tính nồng độ phần trăm (C%)',
+          hint: 'C% = (mct / mdd) × 100%',
+          answer: ['C%', '=', 'mct', '/', 'mdd', '×', '100%'],
+          cards: ['C%', '=', 'mct', '/', 'mdd', '×', '100%', 'n', 'Vdd', '+', 'CM']
+        },
+        {
+          question: 'Có 20g NaCl hòa tan trong 80g nước. Ghép biểu thức tính C%',
+          hint: 'mdd = mct + mdm',
+          answer: ['C%', '=', '20', '/', '(', '20', '+', '80', ')', '×', '100%'],
+          cards: ['C%', '=', '20', '/', '(', ')', '+', '80', '×', '100%', '50', '-']
+        },
+        {
+          question: 'Ghép công thức tính khối lượng chất tan t��� C%',
+          hint: 'mct = (C% × mdd) / 100',
+          answer: ['mct', '=', 'C%', '×', 'mdd', '/', '100'],
+          cards: ['mct', '=', 'C%', '×', 'mdd', '/', '100', '+', 'n', 'Vdd']
+        },
+        {
+          question: 'Pha 200g dung d��ch NaCl 10%. Ghép biểu thức tính mct',
+          hint: 'mct = (C% × mdd) / 100',
+          answer: ['mct', '=', '10', '×', '200', '/', '100'],
+          cards: ['mct', '=', '10', '×', '200', '/', '100', '+', '20', '80']
+        }
+      ],
+      mol: [
+        {
+          question: 'Ghép công thức tính nồng độ mol (CM)',
+          hint: 'CM = n / Vdd',
+          answer: ['CM', '=', 'n', '/', 'Vdd'],
+          cards: ['CM', '=', 'n', '/', 'Vdd', 'mct', 'mdd', '×', '+']
+        },
+        {
+          question: '0.5 mol NaOH trong 2 lít dung dịch. Ghép biểu thức tính CM',
+          hint: 'CM = n / Vdd',
+          answer: ['CM', '=', '0.5', '/', '2'],
+          cards: ['CM', '=', '0.5', '/', '2', '×', '+', '1', '100']
+        },
+        {
+          question: 'Ghép công thức t��nh số mol từ CM',
+          hint: 'n = CM × Vdd',
+          answer: ['n', '=', 'CM', '×', 'Vdd'],
+          cards: ['n', '=', 'CM', '×', 'Vdd', '/', 'mct', 'mdd', '+']
+        },
+        {
+          question: 'Ghép công thức tính thể tích dung dịch từ CM',
+          hint: 'Vdd = n / CM',
+          answer: ['Vdd', '=', 'n', '/', 'CM'],
+          cards: ['Vdd', '=', 'n', '/', 'CM', '×', 'mct', '+', 'mdd']
+        }
+      ],
+      mass: [
+        {
+          question: 'Ghép công thức tính khối lượng dung dịch',
+          hint: 'mdd = mct + mdm',
+          answer: ['mdd', '=', 'mct', '+', 'mdm'],
+          cards: ['mdd', '=', 'mct', '+', 'mdm', '/', '×', 'n', 'Vdd']
+        },
+        {
+          question: 'Ghép công thức tính số mol từ khối lượng',
+          hint: 'n = m / M',
+          answer: ['n', '=', 'm', '/', 'M'],
+          cards: ['n', '=', 'm', '/', 'M', '×', '+', 'Vdd', 'CM']
+        },
+        {
+          question: 'Ghép công thức tính khối lượng từ số mol',
+          hint: 'm = n × M',
+          answer: ['m', '=', 'n', '×', 'M'],
+          cards: ['m', '=', 'n', '×', 'M', '/', '+', 'Vdd', 'CM']
+        },
+        {
+          question: 'Ghép công thức tính khối lượng mol',
+          hint: 'M = m / n',
+          answer: ['M', '=', 'm', '/', 'n'],
+          cards: ['M', '=', 'm', '/', 'n', '×', '+', 'Vdd', 'mdd']
+        }
+      ],
+      mixed: [
+        {
+          question: 'Ghép công thức liên hệ CM và C%',
+          hint: 'CM = (10 × D × C%) / M',
+          answer: ['CM', '=', '10', '×', 'D', '×', 'C%', '/', 'M'],
+          cards: ['CM', '=', '10', '×', 'D', 'C%', '/', 'M', '+', 'n']
+        },
+        {
+          question: 'Ghép công thức tính khối lượng dung môi',
+          hint: 'mdm = mdd - mct',
+          answer: ['mdm', '=', 'mdd', '-', 'mct'],
+          cards: ['mdm', '=', 'mdd', '-', 'mct', '+', '/', '×', 'n']
+        },
+        {
+          question: 'Ghép công thức tính thể tích dung dịch từ khối lượng',
+          hint: 'Vdd = mdd / D',
+          answer: ['Vdd', '=', 'mdd', '/', 'D'],
+          cards: ['Vdd', '=', 'mdd', '/', 'D', '×', '+', 'n', 'M']
+        },
+        {
+          question: 'Ghép công thức tính khối lượng riêng',
+          hint: 'D = mdd / Vdd',
+          answer: ['D', '=', 'mdd', '/', 'Vdd'],
+          cards: ['D', '=', 'mdd', '/', 'Vdd', '×', '+', 'n', 'M']
+        }
+      ]
+    };
+
+    // Shuffle array
+    function shuffleArray(array) {
+      const shuffled = [...array];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled;
+    }
+
+    // Get questions for current game
+    function getGameQuestions() {
+      if (gameState.mode === 'challenge') {
+        const allQuestions = [
+          ...questions.percent,
+          ...questions.mol,
+          ...questions.mass,
+          ...questions.mixed
+        ];
+        return shuffleArray(allQuestions);
+      } else {
+        return shuffleArray(questions[gameState.category] || []);
+      }
+    }
+
+    // Render functions
+    function render() {
+      const app = document.getElementById('app');
+      const bgColor = config.background_color || defaultConfig.background_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const fontFamily = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      app.style.background = `linear-gradient(135deg, ${bgColor} 0%, ${adjustColor(bgColor, 20)} 100%)`;
+      app.style.color = textColor;
+      app.style.fontFamily = `${fontFamily}, sans-serif`;
+      app.style.fontSize = `${baseSize}px`;
+
+      switch (gameState.screen) {
+        case 'home':
+          renderHomeScreen();
+          break;
+        case 'practice':
+          renderPracticeMenu();
+          break;
+        case 'game':
+          renderGameScreen();
+          break;
+        case 'result':
+          renderResultScreen();
+          break;
+        case 'leaderboard':
+          renderLeaderboard();
+          break;
+      }
+    }
+
+    function adjustColor(hex, percent) {
+      const num = parseInt(hex.replace('#', ''), 16);
+      const amt = Math.round(2.55 * percent);
+      const R = (num >> 16) + amt;
+      const G = (num >> 8 & 0x00FF) + amt;
+      const B = (num & 0x0000FF) + amt;
+      return '#' + (0x1000000 + (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+        (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+        (B < 255 ? B < 1 ? 0 : B : 255)).toString(16).slice(1);
+    }
+
+    function renderHomeScreen() {
+      const app = document.getElementById('app');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const title = config.game_title || defaultConfig.game_title;
+      const startText = config.start_button_text || defaultConfig.start_button_text;
+      
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col items-center justify-center p-6 relative overflow-hidden">
+          <!-- Decorative elements -->
+          <div class="absolute top-10 left-10 w-20 h-20 rounded-full opacity-20 floating" style="background: ${primaryColor};"></div>
+          <div class="absolute bottom-20 right-10 w-32 h-32 rounded-full opacity-10 floating" style="background: ${secondaryColor}; animation-delay: 1s;"></div>
+          <div class="absolute top-1/3 right-20 w-16 h-16 rounded-full opacity-15 floating" style="background: ${primaryColor}; animation-delay: 0.5s;"></div>
+          
+          <!-- Logo -->
+          <div class="mb-8 fade-in">
+            <div class="w-32 h-32 rounded-3xl flex items-center justify-center shadow-2xl" style="background: linear-gradient(135deg, ${primaryColor}, ${secondaryColor});">
+              <svg class="w-20 h-20 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+              </svg>
+            </div>
+          </div>
+          
+          <!-- Title -->
+          <h1 id="main-title" class="text-4xl md:text-5xl font-bold text-center mb-4 fade-in" style="animation-delay: 0.1s; font-size: ${baseSize * 2.5}px;">${title}</h1>
+          <p class="text-center mb-10 opacity-80 fade-in" style="animation-delay: 0.2s; font-size: ${baseSize}px;">Luyện tập công thức hóa học qua trò chơi kéo thả thú vị!</p>
+          
+          <!-- Mode buttons -->
+          <div class="w-full max-w-md space-y-4 fade-in" style="animation-delay: 0.3s;">
+            <button onclick="startPracticeMode()" class="w-full py-4 px-6 rounded-2xl font-bold text-white shadow-lg transform hover:scale-105 transition-all flex items-center justify-center gap-3" style="background: linear-gradient(135deg, ${primaryColor}, ${adjustColor(primaryColor, -20)}); font-size: ${baseSize * 1.1}px;">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+              </svg>
+              <span id="start-btn">${startText}</span>
+            </button>
+            
+            <button onclick="startChallengeMode()" class="w-full py-4 px-6 rounded-2xl font-bold text-white shadow-lg transform hover:scale-105 transition-all flex items-center justify-center gap-3" style="background: linear-gradient(135deg, ${secondaryColor}, ${adjustColor(secondaryColor, -20)}); font-size: ${baseSize * 1.1}px;">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              </svg>
+              Chế độ Thử thách
+            </button>
+            
+            <button onclick="showLeaderboard()" class="w-full py-4 px-6 rounded-2xl font-bold shadow-lg transform hover:scale-105 transition-all flex items-center justify-center gap-3 glass-card" style="border: 2px solid ${primaryColor}; color: ${textColor}; font-size: ${baseSize * 1.1}px;">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+              </svg>
+              Bảng xếp hạng
+            </button>
+          </div>
+          
+          <!-- Instructions -->
+          <div class="mt-10 p-6 rounded-2xl max-w-md fade-in glass-card" style="animation-delay: 0.4s; background: ${surfaceColor};">
+            <h3 class="font-bold mb-3 flex items-center gap-2" style="font-size: ${baseSize * 1.2}px; color: ${secondaryColor};">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              Hướng d��n
+            </h3>
+            <ul class="space-y-2 opacity-80" style="font-size: ${baseSize * 0.9}px;">
+              <li>📚 <strong>Luyện tập:</strong> Chọn chủ đề và làm bài không giới hạn thời gian</li>
+              <li>⚡ <strong>Thử thách:</strong> Trả lời đúng nhiều nhất trong 60 giây</li>
+              <li>🎯 Kéo thả các thẻ vào vị trí đúng để hoàn thành công thức</li>
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPracticeMenu() {
+      const app = document.getElementById('app');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      const categories = [
+        { id: 'percent', name: 'Nồng độ phần trăm', icon: '%', desc: 'C%, mct, mdd' },
+        { id: 'mol', name: 'Nồng độ mol', icon: 'M', desc: 'CM, n, Vdd' },
+        { id: 'mass', name: 'Khối lượng', icon: 'm', desc: 'mdd, mct, mdm, n' },
+        { id: 'mixed', name: 'Tổng hợp', icon: '∑', desc: 'Tất cả công thức' }
+      ];
+      
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col p-6">
+          <button onclick="goHome()" class="self-start mb-6 flex items-center gap-2 opacity-80 hover:opacity-100 transition-opacity">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Quay lại
+          </button>
+          
+          <h2 class="text-3xl font-bold text-center mb-2" style="font-size: ${baseSize * 2}px;">Chọn chủ đề luyện tập</h2>
+          <p class="text-center opacity-80 mb-8" style="font-size: ${baseSize}px;">Chọn một chủ đề để b���t đầu luyện tập</p>
+          
+          <div class="flex-1 flex items-center justify-center">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl w-full">
+              ${categories.map((cat, i) => `
+                <button onclick="selectCategory('${cat.id}')" class="p-6 rounded-2xl text-left transform hover:scale-105 transition-all fade-in" style="background: ${surfaceColor}; border: 2px solid transparent; animation-delay: ${i * 0.1}s;"
+                  onmouseover="this.style.borderColor='${primaryColor}'"
+                  onmouseout="this.style.borderColor='transparent'">
+                  <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 rounded-xl flex items-center justify-center font-bold text-2xl text-white" style="background: linear-gradient(135deg, ${primaryColor}, ${secondaryColor});">
+                      ${cat.icon}
+                    </div>
+                    <div>
+                      <h3 class="font-bold" style="font-size: ${baseSize * 1.2}px;">${cat.name}</h3>
+                      <p class="opacity-60" style="font-size: ${baseSize * 0.85}px;">${cat.desc}</p>
+                    </div>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGameScreen() {
+      const app = document.getElementById('app');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      // Use stored questions from gameState
+      const q = gameState.gameQuestions[gameState.currentQuestion];
+      
+      if (!q) {
+        gameState.screen = 'result';
+        render();
+        return;
+      }
+      
+      // Initialize available cards if not set
+      if (gameState.availableCards.length === 0) {
+        gameState.availableCards = shuffleArray([...q.cards]);
+        gameState.droppedCards = new Array(q.answer.length).fill(null);
+      }
+      
+      const timerPercent = (gameState.timeLeft / 60) * 100;
+      const timerColor = gameState.timeLeft <= 10 ? '#ef4444' : secondaryColor;
+      
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col p-4 md:p-6">
+          <!-- Header -->
+          <div class="flex items-center justify-between mb-6">
+            <button onclick="exitGame()" class="flex items-center gap-2 opacity-80 hover:opacity-100 transition-opacity">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+              Thoát
+            </button>
+            
+            <div class="flex items-center gap-4">
+              <div class="flex items-center gap-2 px-4 py-2 rounded-xl" style="background: ${surfaceColor};">
+                <svg class="w-5 h-5" style="color: ${secondaryColor};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+                </svg>
+                <span class="font-bold">${gameState.score}</span>
+              </div>
+              
+              ${gameState.mode === 'challenge' ? `
+                <div class="flex items-center gap-2 px-4 py-2 rounded-xl ${gameState.timeLeft <= 10 ? 'timer-warning' : ''}" style="background: ${surfaceColor};">
+                  <svg class="w-5 h-5" style="color: ${timerColor};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                  </svg>
+                  <span class="font-bold" style="color: ${timerColor};">${gameState.timeLeft}s</span>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+          
+          <!-- Question counter -->
+          <div class="text-center mb-4">
+            <span class="px-4 py-2 rounded-full text-sm font-medium" style="background: ${surfaceColor};">
+              Câu ${gameState.currentQuestion + 1} ${gameState.mode === 'practice' ? `/ ${gameState.gameQuestions.length}` : ''}
+            </span>
+          </div>
+          
+          <!-- Question -->
+          <div class="text-center mb-6 fade-in">
+            <h2 class="text-xl md:text-2xl font-bold mb-2" style="font-size: ${baseSize * 1.5}px;">${q.question}</h2>
+            <button id="hint-btn" onclick="toggleHint()" class="mt-2 px-4 py-2 rounded-lg font-medium transition-all" style="background: ${surfaceColor}; font-size: ${baseSize * 0.9}px;">
+              💡 Xem gợi ý
+            </button>
+            <div id="hint-text" class="mt-3 opacity-80 hidden" style="font-size: ${baseSize * 0.9}px;">
+              ${q.hint}
+            </div>
+          </div>
+          
+          <!-- Drop zones -->
+          <div id="drop-container" class="flex flex-wrap justify-center gap-2 mb-8 p-4 rounded-2xl min-h-20" style="background: ${surfaceColor};">
+            ${gameState.droppedCards.map((card, i) => `
+              <div class="drop-zone flex items-center justify-center rounded-xl border-2 border-dashed px-4 py-3 ${card ? 'filled' : ''}" 
+                   style="border-color: ${card ? 'transparent' : primaryColor + '60'};"
+                   data-index="${i}"
+                   ondragover="handleDragOver(event)"
+                   ondrop="handleDrop(event, ${i})"
+                   onclick="${card ? `removeFromDropZone(${i})` : ''}">
+                ${card ? `<span class="font-bold text-white" style="font-size: ${baseSize * 1.1}px;">${card}</span>` : ''}
+              </div>
+            `).join('')}
+          </div>
+          
+          <!-- Available cards -->
+          <div class="flex-1 flex items-center justify-center">
+            <div id="cards-container" class="flex flex-wrap justify-center gap-3 max-w-2xl">
+              ${gameState.availableCards.map((card, i) => `
+                <div class="drag-card px-5 py-3 rounded-xl font-bold text-white shadow-lg cursor-grab select-none"
+                     style="background: linear-gradient(135deg, ${primaryColor}, ${adjustColor(primaryColor, -20)}); font-size: ${baseSize * 1.1}px;"
+                     draggable="true"
+                     data-card="${card}"
+                     data-index="${i}"
+                     ondragstart="handleDragStart(event)"
+                     ondragend="handleDragEnd(event)"
+                     onclick="handleCardClick(${i})">
+                  ${card}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          
+          <!-- Check button -->
+          <div class="mt-6 flex justify-center gap-4">
+            <button onclick="checkAnswer()" class="px-8 py-3 rounded-xl font-bold text-white shadow-lg transform hover:scale-105 transition-all" style="background: linear-gradient(135deg, ${secondaryColor}, ${adjustColor(secondaryColor, -20)}); font-size: ${baseSize * 1.1}px;">
+              Kiểm tra đáp án
+            </button>
+            <button onclick="resetCards()" class="px-6 py-3 rounded-xl font-bold shadow-lg transform hover:scale-105 transition-all" style="background: ${surfaceColor}; font-size: ${baseSize}px;">
+              Làm lại
+            </button>
+          </div>
+          
+          <!-- Feedback area -->
+          <div id="feedback" class="mt-4 text-center font-bold" style="min-height: 40px;"></div>
+        </div>
+      `;
+      
+      // Add touch support
+      addTouchSupport();
+    }
+
+    function renderResultScreen() {
+      const app = document.getElementById('app');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      const accuracy = gameState.totalQuestions > 0 
+        ? Math.round((gameState.correctAnswers / gameState.totalQuestions) * 100) 
+        : 0;
+      
+      let message = '';
+      let emoji = '';
+      if (accuracy >= 80) {
+        message = 'Xuất sắc! Bạn nắm vững công thức!';
+        emoji = '🏆';
+      } else if (accuracy >= 60) {
+        message = 'Tốt lắm! Tiếp tục luyện tập nhé!';
+        emoji = '👍';
+      } else {
+        message = 'Cố gắng hơn nữa nhé!';
+        emoji = '💪';
+      }
+      
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col items-center justify-center p-6">
+          <div class="text-8xl mb-6 fade-in">${emoji}</div>
+          
+          <h2 class="text-3xl font-bold text-center mb-2 fade-in" style="animation-delay: 0.1s; font-size: ${baseSize * 2}px;">Kết quả</h2>
+          <p class="text-center opacity-80 mb-8 fade-in" style="animation-delay: 0.2s; font-size: ${baseSize}px;">${message}</p>
+          
+          <div class="grid grid-cols-3 gap-4 mb-8 w-full max-w-md fade-in" style="animation-delay: 0.3s;">
+            <div class="p-4 rounded-2xl text-center" style="background: ${surfaceColor};">
+              <div class="text-3xl font-bold" style="color: ${secondaryColor};">${gameState.score}</div>
+              <div class="opacity-60" style="font-size: ${baseSize * 0.85}px;">Điểm</div>
+            </div>
+            <div class="p-4 rounded-2xl text-center" style="background: ${surfaceColor};">
+              <div class="text-3xl font-bold" style="color: ${primaryColor};">${gameState.correctAnswers}/${gameState.totalQuestions}</div>
+              <div class="opacity-60" style="font-size: ${baseSize * 0.85}px;">Đúng</div>
+            </div>
+            <div class="p-4 rounded-2xl text-center" style="background: ${surfaceColor};">
+              <div class="text-3xl font-bold" style="color: ${accuracy >= 60 ? '#22c55e' : '#ef4444'};">${accuracy}%</div>
+              <div class="opacity-60" style="font-size: ${baseSize * 0.85}px;">Chính xác</div>
+            </div>
+          </div>
+          
+          ${gameState.mode === 'challenge' ? `
+            <div class="w-full max-w-md mb-6 fade-in" style="animation-delay: 0.4s;">
+              <label class="block mb-2 font-medium" style="font-size: ${baseSize}px;">Nhập tên để lưu điểm:</label>
+              <div class="flex gap-3">
+                <input type="text" id="player-name" placeholder="Tên của bạn" maxlength="20"
+                  class="flex-1 px-4 py-3 rounded-xl outline-none" 
+                  style="background: ${surfaceColor}; color: ${textColor}; border: 2px solid ${primaryColor}40; font-size: ${baseSize}px;"
+                  onfocus="this.style.borderColor='${primaryColor}'"
+                  onblur="this.style.borderColor='${primaryColor}40'">
+                <button onclick="saveScore()" id="save-btn" class="px-6 py-3 rounded-xl font-bold text-white" style="background: ${primaryColor}; font-size: ${baseSize}px;">
+                  Lưu
+                </button>
+              </div>
+            </div>
+          ` : ''}
+          
+          <div class="flex gap-4 fade-in" style="animation-delay: 0.5s;">
+            <button onclick="playAgain()" class="px-8 py-3 rounded-xl font-bold text-white shadow-lg transform hover:scale-105 transition-all" style="background: linear-gradient(135deg, ${primaryColor}, ${adjustColor(primaryColor, -20)}); font-size: ${baseSize * 1.1}px;">
+              Chơi lại
+            </button>
+            <button onclick="goHome()" class="px-8 py-3 rounded-xl font-bold shadow-lg transform hover:scale-105 transition-all" style="background: ${surfaceColor}; font-size: ${baseSize * 1.1}px;">
+              Trang chủ
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLeaderboard() {
+      const app = document.getElementById('app');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      
+      const sortedScores = [...highScores].sort((a, b) => b.score - a.score).slice(0, 10);
+      const medals = ['🥇', '🥈', '🥉'];
+      
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col p-6">
+          <button onclick="goHome()" class="self-start mb-6 flex items-center gap-2 opacity-80 hover:opacity-100 transition-opacity">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Quay lại
+          </button>
+          
+          <h2 class="text-3xl font-bold text-center mb-8 fade-in" style="font-size: ${baseSize * 2}px;">
+            🏆 Bảng x�����p hạng
+          </h2>
+          
+          <div class="flex-1 max-w-lg mx-auto w-full">
+            ${sortedScores.length === 0 ? `
+              <div class="text-center py-12 opacity-60 fade-in">
+                <div class="text-6xl mb-4">📊</div>
+                <p style="font-size: ${baseSize}px;">Chưa có kết quả nào. Hãy chơi chế độ Thử thách để ghi điểm!</p>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                ${sortedScores.map((entry, i) => `
+                  <div class="flex items-center gap-4 p-4 rounded-2xl fade-in" style="background: ${surfaceColor}; animation-delay: ${i * 0.05}s;">
+                    <div class="text-2xl w-10 text-center">${medals[i] || (i + 1)}</div>
+                    <div class="flex-1">
+                      <div class="font-bold" style="font-size: ${baseSize * 1.1}px;">${entry.player_name}</div>
+                      <div class="opacity-60" style="font-size: ${baseSize * 0.8}px;">${entry.correct_answers}/${entry.total_questions} đúng</div>
+                    </div>
+                    <div class="text-2xl font-bold" style="color: ${secondaryColor};">${entry.score}</div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // Drag and Drop handlers
+    let draggedElement = null;
+    let draggedIndex = null;
+
+    function handleDragStart(e) {
+      draggedElement = e.target;
+      draggedIndex = parseInt(e.target.dataset.index);
+      e.target.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', e.target.dataset.card);
+    }
+
+    function handleDragEnd(e) {
+      e.target.classList.remove('dragging');
+      document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.classList.remove('drag-over');
+      });
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function handleDrop(e, dropIndex) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      
+      if (gameState.droppedCards[dropIndex] !== null) return;
+      
+      const card = e.dataTransfer.getData('text/plain');
+      const cardIndex = gameState.availableCards.indexOf(card);
+      
+      if (cardIndex !== -1) {
+        gameState.droppedCards[dropIndex] = card;
+        gameState.availableCards.splice(cardIndex, 1);
+        render();
+      }
+    }
+
+    function handleCardClick(index) {
+      const card = gameState.availableCards[index];
+      const emptySlot = gameState.droppedCards.findIndex(c => c === null);
+      
+      if (emptySlot !== -1) {
+        gameState.droppedCards[emptySlot] = card;
+        gameState.availableCards.splice(index, 1);
+        render();
+      }
+    }
+
+    function removeFromDropZone(index) {
+      const card = gameState.droppedCards[index];
+      if (card) {
+        gameState.availableCards.push(card);
+        gameState.droppedCards[index] = null;
+        render();
+      }
+    }
+
+    function addTouchSupport() {
+      const cards = document.querySelectorAll('.drag-card');
+      cards.forEach(card => {
+        card.addEventListener('touchstart', handleTouchStart, { passive: false });
+        card.addEventListener('touchmove', handleTouchMove, { passive: false });
+        card.addEventListener('touchend', handleTouchEnd);
+      });
+    }
+
+    let touchedCard = null;
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    function handleTouchStart(e) {
+      touchedCard = e.target.closest('.drag-card');
+      if (touchedCard) {
+        const touch = e.touches[0];
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+        touchedCard.classList.add('dragging');
+      }
+    }
+
+    function handleTouchMove(e) {
+      if (!touchedCard) return;
+      e.preventDefault();
+    }
+
+    function handleTouchEnd(e) {
+      if (!touchedCard) return;
+      
+      const touch = e.changedTouches[0];
+      const dropZones = document.querySelectorAll('.drop-zone');
+      
+      dropZones.forEach((zone, i) => {
+        const rect = zone.getBoundingClientRect();
+        if (touch.clientX >= rect.left && touch.clientX <= rect.right &&
+            touch.clientY >= rect.top && touch.clientY <= rect.bottom) {
+          if (gameState.droppedCards[i] === null) {
+            const cardIndex = parseInt(touchedCard.dataset.index);
+            handleCardClick(cardIndex);
+          }
+        }
+      });
+      
+      touchedCard.classList.remove('dragging');
+      touchedCard = null;
+    }
+
+    // Game logic
+    function toggleHint() {
+      const hintText = document.getElementById('hint-text');
+      const hintBtn = document.getElementById('hint-btn');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      
+      if (hintText.classList.contains('hidden')) {
+        hintText.classList.remove('hidden');
+        hintBtn.textContent = '🔼 Ẩn gợi ý';
+        hintBtn.style.background = `linear-gradient(135deg, ${primaryColor}, ${adjustColor(primaryColor, -20)})`;
+        hintBtn.style.color = 'white';
+      } else {
+        hintText.classList.add('hidden');
+        hintBtn.textContent = '💡 Xem gợi ý';
+        hintBtn.style.background = surfaceColor;
+        hintBtn.style.color = '';
+      }
+    }
+    
+    function startPracticeMode() {
+      gameState.mode = 'practice';
+      gameState.screen = 'practice';
+      render();
+    }
+
+    function startChallengeMode() {
+      gameState.mode = 'challenge';
+      gameState.screen = 'game';
+      gameState.currentQuestion = 0;
+      gameState.score = 0;
+      gameState.correctAnswers = 0;
+      gameState.totalQuestions = 0;
+      gameState.timeLeft = 60;
+      gameState.availableCards = [];
+      gameState.droppedCards = [];
+      
+      // Generate and store questions once
+      gameState.gameQuestions = getGameQuestions();
+      
+      startTimer();
+      render();
+    }
+
+    function selectCategory(category) {
+      gameState.category = category;
+      gameState.screen = 'game';
+      gameState.currentQuestion = 0;
+      gameState.score = 0;
+      gameState.correctAnswers = 0;
+      gameState.totalQuestions = 0;
+      gameState.availableCards = [];
+      gameState.droppedCards = [];
+      
+      // Generate and store questions once
+      gameState.gameQuestions = getGameQuestions();
+      
+      render();
+    }
+
+    function startTimer() {
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      
+      gameState.timerInterval = setInterval(() => {
+        gameState.timeLeft--;
+        
+        if (gameState.timeLeft <= 0) {
+          clearInterval(gameState.timerInterval);
+          gameState.screen = 'result';
+          render();
+        } else {
+          const timerEl = document.querySelector('[style*="12 8v4l3 3"]')?.closest('div')?.querySelector('span');
+          if (timerEl) {
+            timerEl.textContent = gameState.timeLeft + 's';
+            if (gameState.timeLeft <= 10) {
+              timerEl.style.color = '#ef4444';
+            }
+          }
+        }
+      }, 1000);
+    }
+
+    function checkAnswer() {
+      // Use stored questions from gameState
+      const q = gameState.gameQuestions[gameState.currentQuestion];
+      
+      // Check if answer is filled
+      if (gameState.droppedCards.some(card => card === null)) {
+        const feedback = document.getElementById('feedback');
+        feedback.innerHTML = '<span style="color: #f59e0b;">���️ Vui lòng điền đầy đ��� các ô trống!</span>';
+        return;
+      }
+      
+      const isCorrect = JSON.stringify(gameState.droppedCards) === JSON.stringify(q.answer);
+      const feedback = document.getElementById('feedback');
+      const container = document.getElementById('drop-container');
+      const checkBtn = document.querySelector('[onclick="checkAnswer()"]');
+      
+      gameState.totalQuestions++;
+      
+      // Disable check button temporarily
+      if (checkBtn) {
+        checkBtn.disabled = true;
+        checkBtn.style.opacity = '0.5';
+      }
+      
+      if (isCorrect) {
+        gameState.correctAnswers++;
+        gameState.score += gameState.mode === 'challenge' ? 100 : 10;
+        
+        feedback.innerHTML = '<span style="color: #22c55e;">✅ Chính xác! Tuyệt vời!</span>';
+        container.classList.add('correct-animation');
+        
+        setTimeout(() => {
+          container.classList.remove('correct-animation');
+          nextQuestion();
+        }, 1500);
+      } else {
+        feedback.innerHTML = `<span style="color: #ef4444;">❌ Chưa đúng! Đáp án: ${q.answer.join(' ')}</span>`;
+        container.classList.add('wrong-animation');
+        
+        setTimeout(() => {
+          container.classList.remove('wrong-animation');
+          
+          if (gameState.mode === 'challenge') {
+            // In challenge mode, move to next question after showing answer
+            nextQuestion();
+          } else {
+            // In practice mode, allow retry
+            feedback.innerHTML += '<br><span style="color: #60a5fa;">💡 Thử lại hoặc nhấn "Tiếp theo"</span>';
+            if (checkBtn) {
+              checkBtn.disabled = false;
+              checkBtn.style.opacity = '1';
+              checkBtn.textContent = 'Thử lại';
+              checkBtn.onclick = () => {
+                resetCards();
+                checkBtn.textContent = 'Kiểm tra đáp án';
+                checkBtn.onclick = checkAnswer;
+              };
+            }
+            
+            // Add next button
+            const nextBtn = document.createElement('button');
+            nextBtn.textContent = 'Tiếp theo';
+            nextBtn.className = 'px-6 py-3 rounded-xl font-bold text-white shadow-lg transform hover:scale-105 transition-all ml-2';
+            nextBtn.style.background = `linear-gradient(135deg, ${config.secondary_color || defaultConfig.secondary_color}, ${adjustColor(config.secondary_color || defaultConfig.secondary_color, -20)})`;
+            nextBtn.style.fontSize = `${(config.font_size || defaultConfig.font_size) * 1.1}px`;
+            nextBtn.onclick = nextQuestion;
+            checkBtn.parentElement.appendChild(nextBtn);
+          }
+        }, 2000);
+      }
+    }
+
+    function nextQuestion() {
+      gameState.currentQuestion++;
+      
+      // Check if finished
+      if (gameState.mode === 'practice' && gameState.currentQuestion >= gameState.gameQuestions.length) {
+        gameState.screen = 'result';
+        if (gameState.timerInterval) {
+          clearInterval(gameState.timerInterval);
+        }
+        render();
+        return;
+      }
+      
+      // Check if there are still questions in challenge mode
+      if (gameState.mode === 'challenge' && gameState.currentQuestion >= gameState.gameQuestions.length) {
+        // Loop back to beginning in challenge mode
+        gameState.currentQuestion = 0;
+      }
+      
+      gameState.availableCards = [];
+      gameState.droppedCards = [];
+      render();
+    }
+
+    function resetCards() {
+      const q = gameState.gameQuestions[gameState.currentQuestion];
+      gameState.availableCards = shuffleArray([...q.cards]);
+      gameState.droppedCards = new Array(q.answer.length).fill(null);
+      render();
+    }
+
+    function exitGame() {
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      gameState.screen = 'result';
+      render();
+    }
+
+    async function saveScore() {
+      const nameInput = document.getElementById('player-name');
+      const saveBtn = document.getElementById('save-btn');
+      const name = nameInput?.value.trim();
+      
+      if (!name) {
+        nameInput.style.borderColor = '#ef4444';
+        return;
+      }
+      
+      if (currentRecordCount >= 999) {
+        nameInput.style.borderColor = '#ef4444';
+        nameInput.placeholder = 'Đã đạt giới hạn lưu trữ!';
+        return;
+      }
+      
+      saveBtn.disabled = true;
+      saveBtn.textContent = '...';
+      
+      const scoreData = {
+        player_name: name,
+        score: gameState.score,
+        correct_answers: gameState.correctAnswers,
+        total_questions: gameState.totalQuestions,
+        mode: gameState.mode,
+        created_at: new Date().toISOString()
+      };
+      
+      const result = await window.dataSdk.create(scoreData);
+      
+      if (result.isOk) {
+        saveBtn.textContent = '✓';
+        saveBtn.style.background = '#22c55e';
+        nameInput.disabled = true;
+      } else {
+        saveBtn.textContent = 'Lỗi';
+        saveBtn.style.background = '#ef4444';
+        setTimeout(() => {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Lưu';
+          saveBtn.style.background = config.primary_color || defaultConfig.primary_color;
+        }, 2000);
+      }
+    }
+
+    function playAgain() {
+      if (gameState.mode === 'challenge') {
+        startChallengeMode();
+      } else {
+        selectCategory(gameState.category);
+      }
+    }
+
+    function goHome() {
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      gameState.screen = 'home';
+      gameState.availableCards = [];
+      gameState.droppedCards = [];
+      render();
+    }
+
+    function showLeaderboard() {
+      gameState.screen = 'leaderboard';
+      render();
+    }
+
+    // Data SDK handler
+    const dataHandler = {
+      onDataChanged(data) {
+        highScores = data;
+        currentRecordCount = data.length;
+        
+        if (gameState.screen === 'leaderboard') {
+          renderLeaderboard();
+        }
+      }
+    };
+
+    // Config change handler
+    async function onConfigChange(newConfig) {
+      config = { ...defaultConfig, ...newConfig };
+      render();
+    }
+
+    // Initialize
+    async function init() {
+      // Initialize Element SDK
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange,
+          mapToCapabilities: (cfg) => ({
+            recolorables: [
+              {
+                get: () => cfg.background_color || defaultConfig.background_color,
+                set: (v) => window.elementSdk.setConfig({ background_color: v })
+              },
+              {
+                get: () => cfg.surface_color || defaultConfig.surface_color,
+                set: (v) => window.elementSdk.setConfig({ surface_color: v })
+              },
+              {
+                get: () => cfg.text_color || defaultConfig.text_color,
+                set: (v) => window.elementSdk.setConfig({ text_color: v })
+              },
+              {
+                get: () => cfg.primary_color || defaultConfig.primary_color,
+                set: (v) => window.elementSdk.setConfig({ primary_color: v })
+              },
+              {
+                get: () => cfg.secondary_color || defaultConfig.secondary_color,
+                set: (v) => window.elementSdk.setConfig({ secondary_color: v })
+              }
+            ],
+            borderables: [],
+            fontEditable: {
+              get: () => cfg.font_family || defaultConfig.font_family,
+              set: (v) => window.elementSdk.setConfig({ font_family: v })
+            },
+            fontSizeable: {
+              get: () => cfg.font_size || defaultConfig.font_size,
+              set: (v) => window.elementSdk.setConfig({ font_size: v })
+            }
+          }),
+          mapToEditPanelValues: (cfg) => new Map([
+            ['game_title', cfg.game_title || defaultConfig.game_title],
+            ['start_button_text', cfg.start_button_text || defaultConfig.start_button_text]
+          ])
+        });
+        
+        config = { ...defaultConfig, ...window.elementSdk.config };
+      }
+      
+      // Initialize Data SDK
+      if (window.dataSdk) {
+        const result = await window.dataSdk.init(dataHandler);
+        if (!result.isOk) {
+          console.error('Failed to initialize Data SDK');
+        }
+      }
+      
+      render();
+    }
+
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c1ba7df275b5ea6',t:'MTc2OTA0OTMwMy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
